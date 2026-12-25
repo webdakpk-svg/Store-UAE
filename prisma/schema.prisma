@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// All money values are stored in minor units (fils for AED).
+
+model Admin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  imageUrl    String?
+  sortOrder   Int       @default(0)
+  products    Product[]
+}
+
+model Product {
+  id               String      @id @default(cuid())
+  slug             String      @unique
+  name             String
+  sku              String      @unique
+  shortDescription String?
+  description      String?
+  price            Int
+  comparePrice     Int?
+  images           String[]
+  stock            Int         @default(0)
+  published        Boolean     @default(true)
+  isNew            Boolean     @default(false)
+  rating           Float?
+  reviewCount      Int         @default(0)
+  options          Json?       // [{ "name": "Size", "values": ["S", "M"] }]
+  categoryId       String?
+  category         Category?   @relation(fields: [categoryId], references: [id])
+  variants         Variant[]
+  orderItems       OrderItem[]
+  createdAt        DateTime    @default(now())
+
+  @@index([published, createdAt])
+  @@index([categoryId])
+}
+
+model Variant {
+  id         String    @id @default(cuid())
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributes Json      // { "Size": "M", "Color": "Black" }
+  price      Int
+  stock      Int       @default(0)
+  sku        String    @unique
+  orderItems OrderItem[]
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  customerName    String
+  phone           String
+  email           String
+  nationality     String
+  city            String
+  address         String
+  status          String      @default("PENDING_PAYMENT") // PENDING_PAYMENT, PAID, PAYMENT_FAILED, PROCESSING, SHIPPED, DELIVERED, CANCELLED
+  paymentStatus   String      @default("pending")         // pending, paid, failed
+  paymentIntentId String?     @unique
+  subtotal        Int
+  shipping        Int         @default(0)
+  total           Int
+  currency        String      @default("aed")
+  items           OrderItem[]
+  createdAt       DateTime    @default(now())
+  paidAt          DateTime?
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id])
+  variantId    String?
+  variant      Variant? @relation(fields: [variantId], references: [id])
+  name         String
+  variantLabel String?
+  image        String?
+  unitPrice    Int
+  quantity     Int
+}
+
+model GatewayConfig {
+  id               String   @id @default("default")
+  provider         String   @default("stripe")
+  mode             String   @default("test")   // test | live
+  publishableKey   String?
+  encryptedSecret  String?  // AES-256-GCM, never returned to the browser
+  webhookSecretEnc String?
+  active           Boolean  @default(false)
+  updatedAt        DateTime @updatedAt
+}
+
+model Setting {
+  key   String @id
+  value Json
+}
